@@ -1,0 +1,3 @@
+/Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles/SimNoC.dir
+/Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles/edit_cache.dir
+/Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles/rebuild_cache.dir
