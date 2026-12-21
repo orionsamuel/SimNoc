@@ -1,0 +1,10 @@
+# SimNoC Configuration - Mesh 4x4 (16 routers)
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+simulation_time_us=30000
+clock_period_ns=10

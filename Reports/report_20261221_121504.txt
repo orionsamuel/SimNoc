@@ -2,21 +2,21 @@
          FINAL NoC SIMULATION REPORT    
 ========================================
 Configuration used:
-  - Routers:               2
-  - Topology:              direct
-  - Traffic model:         uniform
-  - Packets per router:    10
+  - Routers:               9
+  - Topology:              mesh
+  - Traffic model:         uniform_random
+  - Packets per router:    15
   - Send interval:         2 cycles
   - Buffer (FIFO size):    4
   - Clock period:          10 ns
 
 Results:
-  - Packets sent:          20
-  - Packets received:      20
-  - Packets forwarded:     20
+  - Packets sent:          135
+  - Packets received:      135
+  - Packets forwarded:     264
   - Packets lost:          0
   - Packet loss percentage: 0.00 %
-  - Average latency:       20.00 ns
+  - Average latency:       30.81 ns
   - Minimum latency:       20 ns
-  - Maximum latency:       20 ns
+  - Maximum latency:       60 ns
 ========================================

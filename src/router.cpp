@@ -79,7 +79,7 @@ void Router::process() {
                     output_queues[out_port].push(pkt);
                     packets_forwarded++;
                 } else {
-                    // No route defined -> drop
+                    // No route defined or invalid port -> drop
                     packets_dropped++;
 #ifdef ROUTER_DEBUG
                     std::cout << "[" << sc_core::sc_time_stamp()

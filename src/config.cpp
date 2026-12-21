@@ -5,9 +5,11 @@
 #include <algorithm>
 
 Config::Config()
-    : num_routers(2)
-    , topology("direct")
-    , traffic_model("uniform")
+    : topology("direct")
+    , mesh_rows(0)
+    , mesh_cols(0)
+    , num_routers(2)
+    , traffic_model("uniform_random")
     , num_packets_per_router(10)
     , send_interval_cycles(2)
     , buffer_size(4)
@@ -28,13 +30,12 @@ bool load_config(const std::string& filename, Config& cfg) {
 
     std::string line;
     while (std::getline(file, line)) {
-        // Trim leading/trailing whitespace
         auto start = line.find_first_not_of(" \t\r\n");
-        if (start == std::string::npos) continue;  // empty line
+        if (start == std::string::npos) continue;
         auto end = line.find_last_not_of(" \t\r\n");
         line = line.substr(start, end - start + 1);
 
-        if (line.empty() || line[0] == '#') continue;  // comment or empty
+        if (line.empty() || line[0] == '#') continue;
 
         auto eq_pos = line.find('=');
         if (eq_pos == std::string::npos) {
@@ -45,7 +46,6 @@ bool load_config(const std::string& filename, Config& cfg) {
         std::string key = line.substr(0, eq_pos);
         std::string val = line.substr(eq_pos + 1);
 
-        // Trim key and value
         auto kstart = key.find_first_not_of(" \t");
         auto kend = key.find_last_not_of(" \t");
         if (kstart != std::string::npos && kend != std::string::npos)
@@ -55,10 +55,14 @@ bool load_config(const std::string& filename, Config& cfg) {
         if (vstart != std::string::npos && vend != std::string::npos)
             val = val.substr(vstart, vend - vstart + 1);
 
-        if (key == "num_routers") {
-            cfg.num_routers = std::stoi(val);
-        } else if (key == "topology") {
+        if (key == "topology") {
             cfg.topology = val;
+        } else if (key == "mesh_rows") {
+            cfg.mesh_rows = std::stoi(val);
+        } else if (key == "mesh_cols") {
+            cfg.mesh_cols = std::stoi(val);
+        } else if (key == "num_routers") {
+            cfg.num_routers = std::stoi(val);
         } else if (key == "traffic_model") {
             cfg.traffic_model = val;
         } else if (key == "num_packets_per_router") {
@@ -78,6 +82,18 @@ bool load_config(const std::string& filename, Config& cfg) {
         } else {
             std::cerr << "[WARNING] Unknown key ignored: " << key << std::endl;
         }
+    }
+
+    // Derive num_routers from topology if not explicitly set or if mesh
+    if (cfg.topology == "mesh") {
+        if (cfg.mesh_rows <= 0 || cfg.mesh_cols <= 0) {
+            std::cerr << "[ERROR] Mesh topology requires mesh_rows and mesh_cols > 0." << std::endl;
+            return false;
+        }
+        cfg.num_routers = cfg.mesh_rows * cfg.mesh_cols;
+    } else if (cfg.topology == "direct" && cfg.num_routers != 2) {
+        std::cerr << "[ERROR] Topology 'direct' requires exactly 2 routers." << std::endl;
+        return false;
     }
 
     return true;

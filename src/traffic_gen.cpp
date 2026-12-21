@@ -1,11 +1,15 @@
 #include "traffic_gen.h"
 #include <iostream>
+#include <cmath>
 
 TrafficGenerator::TrafficGenerator(sc_core::sc_module_name name,
                                    int src_id,
                                    int num_r,
                                    int total_pkts,
-                                   int interval)
+                                   int interval,
+                                   const std::string& model,
+                                   int hotspot,
+                                   double hotspot_prob)
     : sc_module(name)
     , out("out")
     , source_id(src_id)
@@ -14,11 +18,107 @@ TrafficGenerator::TrafficGenerator(sc_core::sc_module_name name,
     , packets_sent(0)
     , send_interval_cycles(interval > 0 ? interval : 1)
     , cycle_counter(0)
-    , rng(12345 + src_id)  // different seed per router
+    , traffic_model(model)
+    , hotspot_node(hotspot)
+    , hotspot_probability(hotspot_prob)
+    , rng(12345 + src_id)
 {
     SC_METHOD(process);
     sensitive << clk.pos();
     dont_initialize();
+}
+
+int TrafficGenerator::compute_destination() const {
+    if (num_routers <= 1) return 0;
+
+    if (traffic_model == "uniform_random" || traffic_model == "uniform") {
+        std::uniform_int_distribution<int> dist(0, num_routers - 2);
+        int dst = dist(const_cast<std::mt19937&>(rng));
+        if (dst >= source_id) dst++;
+        return dst;
+    }
+
+    if (traffic_model == "bit_reversal") {
+        int bits = 0;
+        int tmp = num_routers - 1;
+        while (tmp > 0) { bits++; tmp >>= 1; }
+        int reversed = 0;
+        for (int i = 0; i < bits; ++i) {
+            if (source_id & (1 << i)) {
+                reversed |= (1 << (bits - 1 - i));
+            }
+        }
+        if (reversed >= num_routers) reversed = source_id % num_routers;
+        if (reversed == source_id) reversed = (source_id + 1) % num_routers;
+        return reversed;
+    }
+
+    if (traffic_model == "transpose1") {
+        int dst = (source_id + num_routers / 2) % num_routers;
+        if (dst == source_id) dst = (source_id + 1) % num_routers;
+        return dst;
+    }
+
+    if (traffic_model == "transpose2") {
+        int bits = 0;
+        int tmp = num_routers - 1;
+        while (tmp > 0) { bits++; tmp >>= 1; }
+        int transposed = 0;
+        for (int i = 0; i < bits; i += 2) {
+            int b0 = (source_id >> i) & 1;
+            int b1 = (source_id >> (i + 1)) & 1;
+            transposed |= (b1 << i) | (b0 << (i + 1));
+        }
+        if (transposed >= num_routers) transposed = source_id % num_routers;
+        if (transposed == source_id) transposed = (source_id + 1) % num_routers;
+        return transposed;
+    }
+
+    if (traffic_model == "shuffle") {
+        int mod = num_routers - 1;
+        int dst = (source_id * 2) % mod;
+        if (dst == source_id) dst = (dst + 1) % num_routers;
+        return dst;
+    }
+
+    if (traffic_model == "butterfly") {
+        int highest_bit = 1;
+        while ((highest_bit << 1) <= (num_routers - 1)) highest_bit <<= 1;
+        int dst = source_id ^ highest_bit;
+        if (dst >= num_routers) dst = source_id % num_routers;
+        if (dst == source_id) dst = (source_id + 1) % num_routers;
+        return dst;
+    }
+
+    if (traffic_model == "local") {
+        std::uniform_int_distribution<int> dist(0, 1);
+        int dir = dist(const_cast<std::mt19937&>(rng));
+        int dst = (dir == 0) ? (source_id - 1 + num_routers) % num_routers
+                             : (source_id + 1) % num_routers;
+        if (dst == source_id) dst = (source_id + 1) % num_routers;
+        return dst;
+    }
+
+    if (traffic_model == "hotspot") {
+        if (hotspot_node >= 0 && hotspot_node < num_routers) {
+            std::uniform_real_distribution<double> prob(0.0, 1.0);
+            if (prob(const_cast<std::mt19937&>(rng)) < hotspot_probability) {
+                return hotspot_node;
+            }
+        }
+        std::uniform_int_distribution<int> dist(0, num_routers - 2);
+        int dst = dist(const_cast<std::mt19937&>(rng));
+        if (dst >= source_id) dst++;
+        return dst;
+    }
+
+    // table_based / hardcoded / dnn_layer : fall back to uniform_random
+    {
+        std::uniform_int_distribution<int> dist(0, num_routers - 2);
+        int dst = dist(const_cast<std::mt19937&>(rng));
+        if (dst >= source_id) dst++;
+        return dst;
+    }
 }
 
 void TrafficGenerator::process() {
@@ -30,19 +130,11 @@ void TrafficGenerator::process() {
     if (cycle_counter < send_interval_cycles) return;
     cycle_counter = 0;
 
-    // Traffic model: uniform random destination (different from source)
-    if (num_routers <= 1) return;
-
-    int dst;
-    std::uniform_int_distribution<int> dist(0, num_routers - 2);
-    dst = dist(rng);
-    if (dst >= source_id) dst++;  // skip own origin
+    int dst = compute_destination();
 
     static int next_packet_id = 0;
     int pkt_id = source_id * 100000 + next_packet_id++;
 
-    // Store creation time as current simulation time (in ns),
-    // so the router can compute latency later.
     long creation_cycle = static_cast<long>(sc_core::sc_time_stamp().to_default_time_units());
 
     Packet pkt(pkt_id, source_id, dst, creation_cycle);
@@ -53,9 +145,10 @@ void TrafficGenerator::process() {
         std::cout << "[" << sc_core::sc_time_stamp()
                   << "] TrafficGen " << source_id
                   << " SENT packet id=" << pkt.id
-                  << " to=" << pkt.dst << std::endl;
+                  << " to=" << pkt.dst
+                  << " model=" << traffic_model << std::endl;
 #endif
     }
-    // If nb_write fails (FIFO full), we retry next cycle without incrementing
-    // the counter (the packet is not lost, just delayed).
+    // If nb_write fails (FIFO full), retry next cycle without incrementing
+    // the counter (packet is not lost, just delayed).
 }

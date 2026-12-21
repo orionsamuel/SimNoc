@@ -1,9 +1,9 @@
-# Configuração do Simulador NoC
-# Linhas começando com # são comentários
+# SimNoC Configuration File
+# Lines starting with '#' are comments
 
 num_routers=2
 topology=direct
-traffic_model=uniform
+traffic_model=uniform_random
 num_packets_per_router=10
 send_interval_cycles=2
 buffer_size=4

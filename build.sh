@@ -2,21 +2,12 @@
 # =============================================================================
 # SimNoC - Build Script
 # =============================================================================
-# Builds the SimNoC simulator using CMake and SystemC.
-#
-# Usage:
-#   ./build.sh            # Default: Release build
-#   ./build.sh clean      # Remove build directory and rebuild
-#   ./build.sh debug      # Debug build with symbols
-# =============================================================================
-
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 BUILD_TYPE="Release"
 
-# Parse arguments
 if [[ "${1:-}" == "clean" ]]; then
     echo "[INFO] Cleaning build directory..."
     rm -rf "${BUILD_DIR}"
@@ -32,7 +23,6 @@ if [[ "${1:-}" == "debug" ]]; then
     BUILD_TYPE="Debug"
 fi
 
-# Create build directory if it doesn't exist
 mkdir -p "${BUILD_DIR}"
 cd "${BUILD_DIR}"
 
@@ -46,6 +36,6 @@ echo "[INFO] Build complete. Executable: ${BUILD_DIR}/SimNoC"
 echo ""
 echo "Usage example:"
 echo "  ./${BUILD_DIR}/SimNoC ../configs/config.txt"
-echo "  ./${BUILD_DIR}/SimNoC ../configs/config_ring4.txt"
+echo "  ./${BUILD_DIR}/SimNoC ../configs/config_mesh3x3.txt"
 echo ""
 echo "Reports will be written to: ../Reports/"

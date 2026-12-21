@@ -1,11 +1,9 @@
-# Configuração: Ring com 4 roteadores
+# SimNoC Configuration - Ring 4 routers
 num_routers=4
 topology=ring
-traffic_model=uniform
+traffic_model=uniform_random
 num_packets_per_router=20
 send_interval_cycles=3
 buffer_size=4
-link_delay_cycles=1
-router_delay_cycles=1
 simulation_time_us=10000
 clock_period_ns=10

@@ -7,6 +7,7 @@
 #include <climits>
 #include <fstream>
 #include <filesystem>
+#include <unordered_map>
 
 #include "config.h"
 #include "router.h"
@@ -21,7 +22,6 @@ namespace fs = std::filesystem;
 static void write_report(const Config& cfg,
                          const std::vector<std::unique_ptr<Router>>& routers,
                          const std::vector<std::unique_ptr<TrafficGenerator>>& gens) {
-    // Place reports in the project root Reports/ folder when running from build/
     fs::create_directories("../Reports");
 
     auto now = std::chrono::system_clock::now();
@@ -123,23 +123,38 @@ int sc_main(int argc, char* argv[]) {
               << " | Packets/router: " << cfg.num_packets_per_router << std::endl;
 
     // ------------------------------------------------------------------
-    // Create routers
+    // Create routers with custom port counts based on topology
     // ------------------------------------------------------------------
     std::vector<std::unique_ptr<Router>> routers;
     routers.reserve(cfg.num_routers);
 
-    for (int i = 0; i < cfg.num_routers; ++i) {
-        int num_ports;
-        if (cfg.topology == "direct") {
-            num_ports = 2;
-        } else if (cfg.topology == "ring" || cfg.topology == "line") {
-            num_ports = 3;
-        } else {
-            num_ports = 2;
+    // Determine number of network ports per router (excluding local port 0)
+    auto network_ports_for = [&](int id) -> int {
+        if (cfg.topology == "direct") return 1;
+        if (cfg.topology == "ring") return 2;
+        if (cfg.topology == "line") {
+            if (id == 0 || id == cfg.num_routers - 1) return 1;
+            return 2;
         }
+        if (cfg.topology == "mesh") {
+            int row = id / cfg.mesh_cols;
+            int col = id % cfg.mesh_cols;
+            int np = 0;
+            if (row > 0) np++;       // North
+            if (col < cfg.mesh_cols - 1) np++;  // East
+            if (row < cfg.mesh_rows - 1) np++;  // South
+            if (col > 0) np++;       // West
+            return np;
+        }
+        return 1;
+    };
+
+    for (int i = 0; i < cfg.num_routers; ++i) {
+        int net_ports = network_ports_for(i);
+        int total_ports = 1 + net_ports;  // port 0 = local
 
         auto r = std::unique_ptr<Router>(new Router(("router_" + std::to_string(i)).c_str(),
-                                                    i, cfg.num_routers, num_ports, cfg.buffer_size));
+                                                    i, cfg.num_routers, total_ports, cfg.buffer_size));
         r->clk(clk);
         routers.push_back(std::move(r));
     }
@@ -148,29 +163,23 @@ int sc_main(int argc, char* argv[]) {
     // Configure routing tables and connect physical links (FIFOs)
     // ------------------------------------------------------------------
 
-    static std::vector<std::unique_ptr<sc_fifo<Packet>>> direct_links;
+    static std::vector<std::unique_ptr<sc_fifo<Packet>>> all_links;
 
     if (cfg.topology == "direct") {
-        if (cfg.num_routers != 2) {
-            std::cerr << "[ERROR] Topology 'direct' requires exactly 2 routers." << std::endl;
-            return 1;
-        }
-
         routers[0]->set_route(1, 1);
         routers[1]->set_route(0, 1);
 
-        direct_links.push_back(std::make_unique<sc_fifo<Packet>>("link_0_1", cfg.buffer_size));
-        direct_links.push_back(std::make_unique<sc_fifo<Packet>>("link_1_0", cfg.buffer_size));
+        all_links.push_back(std::make_unique<sc_fifo<Packet>>("link_0_1", cfg.buffer_size));
+        all_links.push_back(std::make_unique<sc_fifo<Packet>>("link_1_0", cfg.buffer_size));
 
-        routers[0]->out_ports[1](*direct_links[0]);
-        routers[1]->in_ports[1](*direct_links[0]);
-        routers[1]->out_ports[1](*direct_links[1]);
-        routers[0]->in_ports[1](*direct_links[1]);
+        routers[0]->out_ports[1](*all_links[0]);
+        routers[1]->in_ports[1](*all_links[0]);
+        routers[1]->out_ports[1](*all_links[1]);
+        routers[0]->in_ports[1](*all_links[1]);
 
     } else if (cfg.topology == "ring") {
         int N = cfg.num_routers;
-        static std::vector<std::unique_ptr<sc_fifo<Packet>>> ring_links;
-        ring_links.reserve(N * 2);
+        all_links.reserve(N * 2);
 
         for (int i = 0; i < N; ++i) {
             int right = (i + 1) % N;
@@ -188,19 +197,19 @@ int sc_main(int argc, char* argv[]) {
                 cfg.buffer_size);
             routers[i]->out_ports[2](*link_r);
             routers[right]->in_ports[1](*link_r);
-            ring_links.push_back(std::move(link_r));
+            all_links.push_back(std::move(link_r));
 
             auto link_l = std::make_unique<sc_fifo<Packet>>(
                 ("ring_link_" + std::to_string(i) + "_to_" + std::to_string(left)).c_str(),
                 cfg.buffer_size);
             routers[i]->out_ports[1](*link_l);
             routers[left]->in_ports[2](*link_l);
-            ring_links.push_back(std::move(link_l));
+            all_links.push_back(std::move(link_l));
         }
 
     } else if (cfg.topology == "line") {
-        static std::vector<std::unique_ptr<sc_fifo<Packet>>> line_links;
         int N = cfg.num_routers;
+
         for (int i = 0; i < N; ++i) {
             for (int d = 0; d < N; ++d) {
                 if (d == i) continue;
@@ -216,14 +225,121 @@ int sc_main(int argc, char* argv[]) {
                 cfg.buffer_size);
             routers[i]->out_ports[2](*link_ij);
             routers[j]->in_ports[1](*link_ij);
-            line_links.push_back(std::move(link_ij));
+            all_links.push_back(std::move(link_ij));
 
             auto link_ji = std::make_unique<sc_fifo<Packet>>(
                 ("link_line_" + std::to_string(j) + "_to_" + std::to_string(i)).c_str(),
                 cfg.buffer_size);
             routers[j]->out_ports[1](*link_ji);
             routers[i]->in_ports[2](*link_ji);
-            line_links.push_back(std::move(link_ji));
+            all_links.push_back(std::move(link_ji));
+        }
+
+    } else if (cfg.topology == "mesh") {
+        int R = cfg.mesh_rows;
+        int C = cfg.mesh_cols;
+        int N = R * C;
+
+        auto get_port_for_dir = [&](int id, const std::string& dir) -> int {
+            int row = id / C;
+            int col = id % C;
+            int port = 1;
+            if (dir == "North") return (row > 0) ? port : -1;
+            if (row > 0) port++;
+            if (dir == "East") return (col < C - 1) ? port : -1;
+            if (col < C - 1) port++;
+            if (dir == "South") return (row < R - 1) ? port : -1;
+            if (row < R - 1) port++;
+            if (dir == "West") return (col > 0) ? port : -1;
+            return -1;
+        };
+
+        for (int i = 0; i < N; ++i) {
+            int row_i = i / C;
+            int col_i = i % C;
+
+            for (int d = 0; d < N; ++d) {
+                if (d == i) continue;
+                int row_d = d / C;
+                int col_d = d % C;
+
+                int out_port = -1;
+
+                if (col_d != col_i) {
+                    if (col_d > col_i) {
+                        out_port = get_port_for_dir(i, "East");
+                    } else {
+                        out_port = get_port_for_dir(i, "West");
+                    }
+                } else if (row_d != row_i) {
+                    if (row_d > row_i) {
+                        out_port = get_port_for_dir(i, "South");
+                    } else {
+                        out_port = get_port_for_dir(i, "North");
+                    }
+                }
+
+                if (out_port >= 0) {
+                    routers[i]->set_route(d, out_port);
+                }
+            }
+        }
+
+        for (int i = 0; i < N; ++i) {
+            int row = i / C;
+            int col = i % C;
+
+            if (row > 0) {
+                int north_id = (row - 1) * C + col;
+                int i_port = get_port_for_dir(i, "North");
+                int n_port = get_port_for_dir(north_id, "South");
+
+                auto link = std::make_unique<sc_fifo<Packet>>(
+                    ("mesh_link_" + std::to_string(i) + "_N_to_" + std::to_string(north_id)).c_str(),
+                    cfg.buffer_size);
+                routers[i]->out_ports[i_port](*link);
+                routers[north_id]->in_ports[n_port](*link);
+                all_links.push_back(std::move(link));
+            }
+
+            if (col < C - 1) {
+                int east_id = row * C + (col + 1);
+                int i_port = get_port_for_dir(i, "East");
+                int e_port = get_port_for_dir(east_id, "West");
+
+                auto link = std::make_unique<sc_fifo<Packet>>(
+                    ("mesh_link_" + std::to_string(i) + "_E_to_" + std::to_string(east_id)).c_str(),
+                    cfg.buffer_size);
+                routers[i]->out_ports[i_port](*link);
+                routers[east_id]->in_ports[e_port](*link);
+                all_links.push_back(std::move(link));
+            }
+
+            if (row < R - 1) {
+                int south_id = (row + 1) * C + col;
+                int i_port = get_port_for_dir(i, "South");
+                int s_port = get_port_for_dir(south_id, "North");
+
+                auto link = std::make_unique<sc_fifo<Packet>>(
+                    ("mesh_link_" + std::to_string(i) + "_S_to_" + std::to_string(south_id)).c_str(),
+                    cfg.buffer_size);
+                routers[i]->out_ports[i_port](*link);
+                routers[south_id]->in_ports[s_port](*link);
+                all_links.push_back(std::move(link));
+            }
+
+            if (col > 0) {
+                int west_id = row * C + (col - 1);
+                int i_port = get_port_for_dir(i, "West");
+                int w_port = get_port_for_dir(west_id, "East");
+
+                auto link = std::make_unique<sc_fifo<Packet>>(
+                    ("mesh_link_" + std::to_string(i) + "_W_to_" + std::to_string(west_id)).c_str(),
+                    cfg.buffer_size);
+                routers[i]->out_ports[i_port](*link);
+                routers[west_id]->in_ports[w_port](*link);
+                all_links.push_back(std::move(link));
+            }
         }
     }
 
@@ -263,11 +379,21 @@ int sc_main(int argc, char* argv[]) {
         injection_fifos.push_back(std::make_unique<sc_fifo<Packet>>(
             ("inj_fifo_" + std::to_string(i)).c_str(), cfg.buffer_size));
 
+        int hotspot = -1;
+        double hotspot_prob = 0.0;
+        if (cfg.traffic_model == "hotspot") {
+            hotspot = cfg.num_routers / 2;
+            hotspot_prob = 0.5;
+        }
+
         auto gen = std::unique_ptr<TrafficGenerator>(new TrafficGenerator(("traffic_gen_" + std::to_string(i)).c_str(),
                                                     i,
                                                     cfg.num_routers,
                                                     cfg.num_packets_per_router,
-                                                    cfg.send_interval_cycles));
+                                                    cfg.send_interval_cycles,
+                                                    cfg.traffic_model,
+                                                    hotspot,
+                                                    hotspot_prob));
         gen->clk(clk);
         gen->out(*injection_fifos[i]);
         routers[i]->in_ports[0](*injection_fifos[i]);

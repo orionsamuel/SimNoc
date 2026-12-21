@@ -5,18 +5,27 @@
 #include <systemc>
 
 /**
- * @brief Structure containing all simulator parameters,
+ * @brief Structure containing all simulation parameters,
  *        loaded from a configuration file.
  */
 struct Config {
-    int num_routers;              ///< Total number of routers
-    std::string topology;         ///< Topology: "direct", "ring", "line"
-    std::string traffic_model;    ///< Traffic model: "uniform"
-    int num_packets_per_router;   ///< How many packets each router must generate
+    // Topology settings
+    std::string topology;         ///< Topology: direct, ring, line, mesh
+    int mesh_rows;                ///< Mesh rows (for mesh topology)
+    int mesh_cols;                ///< Mesh columns (for mesh topology)
+    int num_routers;              ///< Total number of routers (derived)
+
+    // Traffic settings
+    std::string traffic_model;    ///< Traffic model (see TrafficGenerator docs)
+    int num_packets_per_router;   ///< How many packets each router generates
     int send_interval_cycles;     ///< Minimum interval (cycles) between sends
-    int buffer_size;              ///< Depth of link and router FIFOs
+
+    // Buffer / link settings
+    int buffer_size;              ///< FIFO depth for links and router queues
     int link_delay_cycles;        ///< Link delay (cycles) - reserved
     int router_delay_cycles;      ///< Router delay (cycles) - reserved
+
+    // Simulation settings
     sc_core::sc_time simulation_time;  ///< Total simulation time
     double clock_period_ns;       ///< Clock period in nanoseconds
 
