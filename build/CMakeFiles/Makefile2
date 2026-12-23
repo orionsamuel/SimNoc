@@ -54,10 +54,10 @@ RM = /opt/homebrew/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /Users/orionamuel/Documents/Projetos/NoC
+CMAKE_SOURCE_DIR = /Users/orionamuel/Documents/Projetos/SimNoC
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /Users/orionamuel/Documents/Projetos/NoC/build
+CMAKE_BINARY_DIR = /Users/orionamuel/Documents/Projetos/SimNoC/build
 
 #=============================================================================
 # Directory level rules for the build root directory
@@ -85,14 +85,14 @@ clean: CMakeFiles/SimNoC.dir/clean
 CMakeFiles/SimNoC.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/SimNoC.dir/build.make CMakeFiles/SimNoC.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/SimNoC.dir/build.make CMakeFiles/SimNoC.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles --progress-num=1,2,3,4,5 "Built target SimNoC"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/orionamuel/Documents/Projetos/SimNoC/build/CMakeFiles --progress-num=1,2,3,4,5 "Built target SimNoC"
 .PHONY : CMakeFiles/SimNoC.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/SimNoC.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles 5
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/orionamuel/Documents/Projetos/SimNoC/build/CMakeFiles 5
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/SimNoC.dir/all
-	$(CMAKE_COMMAND) -E cmake_progress_start /Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /Users/orionamuel/Documents/Projetos/SimNoC/build/CMakeFiles 0
 .PHONY : CMakeFiles/SimNoC.dir/rule
 
 # Convenience name for target.
@@ -102,7 +102,7 @@ SimNoC: CMakeFiles/SimNoC.dir/rule
 # codegen rule for target.
 CMakeFiles/SimNoC.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/SimNoC.dir/build.make CMakeFiles/SimNoC.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/orionamuel/Documents/Projetos/NoC/build/CMakeFiles --progress-num=1,2,3,4,5 "Finished codegen for target SimNoC"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/orionamuel/Documents/Projetos/SimNoC/build/CMakeFiles --progress-num=1,2,3,4,5 "Finished codegen for target SimNoC"
 .PHONY : CMakeFiles/SimNoC.dir/codegen
 
 # clean rule for target.

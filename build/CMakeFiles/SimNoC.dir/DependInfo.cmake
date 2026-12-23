@@ -8,10 +8,10 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/Users/orionamuel/Documents/Projetos/NoC/src/config.cpp" "CMakeFiles/SimNoC.dir/src/config.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/config.cpp.o.d"
-  "/Users/orionamuel/Documents/Projetos/NoC/src/main.cpp" "CMakeFiles/SimNoC.dir/src/main.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/main.cpp.o.d"
-  "/Users/orionamuel/Documents/Projetos/NoC/src/router.cpp" "CMakeFiles/SimNoC.dir/src/router.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/router.cpp.o.d"
-  "/Users/orionamuel/Documents/Projetos/NoC/src/traffic_gen.cpp" "CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o.d"
+  "/Users/orionamuel/Documents/Projetos/SimNoC/src/config.cpp" "CMakeFiles/SimNoC.dir/src/config.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/config.cpp.o.d"
+  "/Users/orionamuel/Documents/Projetos/SimNoC/src/main.cpp" "CMakeFiles/SimNoC.dir/src/main.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/main.cpp.o.d"
+  "/Users/orionamuel/Documents/Projetos/SimNoC/src/router.cpp" "CMakeFiles/SimNoC.dir/src/router.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/router.cpp.o.d"
+  "/Users/orionamuel/Documents/Projetos/SimNoC/src/traffic_gen.cpp" "CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o" "gcc" "CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

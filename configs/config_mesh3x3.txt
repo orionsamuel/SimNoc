@@ -6,5 +6,7 @@ traffic_model=uniform_random
 num_packets_per_router=15
 send_interval_cycles=2
 buffer_size=4
+enable_virtual_channels=false
+num_virtual_channels=1
 simulation_time_us=20000
 clock_period_ns=10

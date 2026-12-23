@@ -25,6 +25,10 @@ struct Config {
     int link_delay_cycles;        ///< Link delay (cycles) - reserved
     int router_delay_cycles;      ///< Router delay (cycles) - reserved
 
+    // Virtual Channel settings
+    bool enable_virtual_channels; ///< Whether to use virtual channels
+    int num_virtual_channels;     ///< Number of virtual channels per physical port
+
     // Simulation settings
     sc_core::sc_time simulation_time;  ///< Total simulation time
     double clock_period_ns;       ///< Clock period in nanoseconds

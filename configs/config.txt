@@ -9,5 +9,7 @@ send_interval_cycles=2
 buffer_size=4
 link_delay_cycles=1
 router_delay_cycles=1
+enable_virtual_channels=false
+num_virtual_channels=1
 simulation_time_us=5000
 clock_period_ns=10

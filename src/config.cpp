@@ -15,6 +15,8 @@ Config::Config()
     , buffer_size(4)
     , link_delay_cycles(1)
     , router_delay_cycles(1)
+    , enable_virtual_channels(false)
+    , num_virtual_channels(1)
     , simulation_time(sc_core::sc_time(1000, sc_core::SC_US))
     , clock_period_ns(10.0)
 {
@@ -75,6 +77,10 @@ bool load_config(const std::string& filename, Config& cfg) {
             cfg.link_delay_cycles = std::stoi(val);
         } else if (key == "router_delay_cycles") {
             cfg.router_delay_cycles = std::stoi(val);
+        } else if (key == "enable_virtual_channels") {
+            cfg.enable_virtual_channels = (val == "1" || val == "true" || val == "yes" || val == "on");
+        } else if (key == "num_virtual_channels") {
+            cfg.num_virtual_channels = std::stoi(val);
         } else if (key == "simulation_time_us") {
             cfg.simulation_time = sc_core::sc_time(std::stod(val), sc_core::SC_US);
         } else if (key == "clock_period_ns") {

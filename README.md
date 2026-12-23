@@ -18,10 +18,11 @@ automatic report generation.
 6. [Configuration File](#configuration-file)
 7. [Classes and Modules](#classes-and-modules)
 8. [Supported Topologies](#supported-topologies)
-9. [Traffic Models](#traffic-models)
-10. [Output Report](#output-report)
-11. [Examples](#examples)
-12. [License](#license)
+9. [Routing Algorithms](#routing-algorithms)
+10. [Traffic Models](#traffic-models)
+11. [Output Report](#output-report)
+12. [Examples](#examples)
+13. [License](#license)
 
 ---
 
@@ -78,11 +79,13 @@ SimNoC/
 ## Building
 
 SimNoC includes a `build.sh` script that wraps CMake for a one-command build.
+The script automatically detects the project directory (no hardcoded paths),
+so it works regardless of where you clone or move the project.
 
 ### Default (Release) build
 
 ```bash
-cd /path/to/SimNoC
+cd /path/to/SimNoC   # Replace with your actual project directory
 ./build.sh
 ```
 
@@ -117,32 +120,31 @@ make -j$(sysctl -n hw.ncpu)  # macOS
 
 The resulting executable is `build/SimNoC`.
 
+> **Important:** If you moved or renamed the SimNoC project directory (e.g., from `NoC` to `SimNoC`), CMake may complain that the `CMakeCache.txt` points to a different directory. The `build.sh` script detects this automatically and removes the stale build directory. If you build manually, simply delete the `build/` folder and recreate it:
+>
+> ```bash
+> rm -rf build
+> mkdir -p build && cd build
+> cmake -DCMAKE_BUILD_TYPE=Release ..
+> ```
+
 ---
 
 ## Running the Simulator
 
-Run the executable from the `build/` directory, passing a configuration file
-relative to the project root:
+Run the executable from the project root directory. All paths are relative:
 
 ```bash
-# Default configuration (2 routers, direct topology)
-./build/SimNoC ../configs/config.txt
+# From the SimNoC project root:
+./build/SimNoC configs/config.txt
 
-# Ring topology with 4 routers
-./build/SimNoC ../configs/config_ring4.txt
-
-# Mesh 3x3 topology (9 routers)
-./build/SimNoC ../configs/config_mesh3x3.txt
-
-# Mesh 4x4 topology (16 routers)
-./build/SimNoC ../configs/config_mesh4x4.txt
-
-# Custom configuration
-./build/SimNoC ../configs/my_config.txt
+# From the build directory:
+cd build
+./SimNoC ../configs/config.txt
 ```
 
 After the simulation finishes, a timestamped report is written to the
-`Reports/` folder (e.g., `Reports/report_20261221_121503.txt`).
+`Reports/` folder at the project root.
 
 ---
 
@@ -165,6 +167,8 @@ The simulator is driven entirely by a plain-text configuration file using
 | `buffer_size` | int | FIFO depth for links and router output queues | `4` |
 | `link_delay_cycles` | int | Link delay in cycles (reserved for future use) | `1` |
 | `router_delay_cycles` | int | Router delay in cycles (reserved for future use) | `1` |
+| `enable_virtual_channels` | bool | Enable virtual channels: `true` or `false` | `false` |
+| `num_virtual_channels` | int | Number of virtual channels per physical port (when enabled) | `1` |
 | `simulation_time_us` | float | Total simulation time in microseconds | `10000` |
 | `clock_period_ns` | float | Clock period in nanoseconds | `10` |
 
@@ -416,7 +420,185 @@ mesh_cols=16
 num_packets_per_router=5
 ```
 
+**Mesh 4x4 with 4 Virtual Channels:**
+```ini
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+enable_virtual_channels=true
+num_virtual_channels=4
+simulation_time_us=30000
+clock_period_ns=10
+```
+
 ---
+
+## Virtual Channels
+
+SimNoC supports **virtual channels (VCs)** per physical output port. When enabled, each
+physical port has multiple independent FIFO queues (one per VC), which helps avoid
+head-of-line blocking and enables more advanced routing strategies.
+
+### Configuration
+
+| Key | Type | Description | Example |
+|-----|------|-------------|---------|
+| `enable_virtual_channels` | bool | Enable virtual channels: `true` or `false` | `false` |
+| `num_virtual_channels` | int | Number of VCs per physical port (when enabled) | `4` |
+
+### How It Works
+
+- **Disabled (`enable_virtual_channels=false`)**: Each physical port has a single
+  FIFO queue. This is the default behavior and matches the original SimNoC design.
+- **Enabled (`enable_virtual_channels=true`)**: Each physical port has
+  `num_virtual_channels` separate queues. Packets are distributed across VCs using
+  a hash-based selection (`packet_id % num_vcs`). Output arbitration uses round-robin
+  across VCs for fairness.
+
+### Benefits
+
+- **Reduces head-of-line blocking**: A packet blocked at the head of one VC does not
+  block packets in other VCs on the same physical port.
+- **Enables adaptive routing**: VCs are a prerequisite for many deadlock-free adaptive
+  routing algorithms (e.g., turn-model based routing).
+- **Improved throughput**: Under congestion, VCs can help utilize link bandwidth more
+  effectively by allowing multiple flows to coexist on the same physical link.
+
+### Example Usage
+
+```bash
+# Run mesh 4x4 with 4 virtual channels
+./build/SimNoC ../configs/config_mesh4x4_vc.txt
+```
+
+---
+
+## Routing Algorithms
+
+SimNoC implements a **deterministic routing algorithm per topology**. Each router
+maintains a routing table (`next_hop_port`) that maps every destination router ID
+to a local output port index. The table is populated at network construction time
+based on the chosen topology.
+
+### Algorithm 1: Direct — Direct Link Routing
+
+**Topology:** `direct` (exactly 2 routers)
+
+This is the simplest routing algorithm. Each router has only 1 network port
+(port 1) connected directly to the other router.
+
+| Source | Destination | Output Port |
+|--------|-------------|-------------|
+| Router 0 | Router 1 | Port 1 |
+| Router 1 | Router 0 | Port 1 |
+
+**Properties:**
+- **Deterministic**: Yes — only one possible path.
+- **Deadlock-free**: Yes — no cyclic dependencies.
+- **Minimal**: Yes — single hop between any pair.
+
+### Algorithm 2: Ring — Minimal-Distance Ring Routing
+
+**Topology:** `ring`
+
+Each router computes two distances to every destination:
+
+- **Clockwise distance**: `(dest - src + N) % N`
+- **Counter-clockwise distance**: `(src - dest + N) % N`
+
+The router chooses the direction with the smaller distance. On ties, clockwise
+is preferred.
+
+| Port | Direction | Neighbor |
+|------|-----------|----------|
+| Port 1 | Counter-clockwise (left) | Router `(src - 1 + N) % N` |
+| Port 2 | Clockwise (right) | Router `(src + 1) % N` |
+
+**Routing decision (pseudocode):**
+```
+if dist_clockwise <= dist_counter_clockwise:
+    forward via Port 2 (clockwise)
+else:
+    forward via Port 1 (counter-clockwise)
+```
+
+**Properties:**
+- **Deterministic**: Yes — shortest path is always chosen.
+- **Deadlock-free**: Yes — minimal routing on a bidirectional ring.
+- **Minimal**: Yes — always takes the shortest arc.
+
+### Algorithm 3: Line — Linear Index-Based Routing
+
+**Topology:** `line`
+
+Routing is based purely on the numerical index of routers:
+
+| Condition | Output Port | Direction |
+|-----------|-------------|-----------|
+| `dst > src` | Port 2 | Right (toward higher indices) |
+| `dst < src` | Port 1 | Left (toward lower indices) |
+
+**Properties:**
+- **Deterministic**: Yes — direction depends only on source/destination indices.
+- **Deadlock-free**: Yes — packets always move monotonically toward the destination.
+- **Minimal**: Yes — no backtracking; each hop reduces `|dst - src|`.
+
+### Algorithm 4: Mesh — XY Routing (Dimension-Order Routing)
+
+**Topology:** `mesh`
+
+XY routing is a **dimension-order routing** algorithm. Packets first traverse
+the X dimension (column), then the Y dimension (row):
+
+| Condition | Output Port | Direction |
+|-----------|-------------|-----------|
+| `dst_col > src_col` | Port 2 | East |
+| `dst_col < src_col` | Port 4 | West |
+| `dst_col == src_col` and `dst_row > src_row` | Port 3 | South |
+| `dst_col == src_col` and `dst_row < src_row` | Port 1 | North |
+
+**Port mapping per router:**
+- Port 1: North (row - 1)
+- Port 2: East (col + 1)
+- Port 3: South (row + 1)
+- Port 4: West (col - 1)
+
+**Routing decision (pseudocode):**
+```
+if dst.col != src.col:
+    if dst.col > src.col: forward East (Port 2)
+    else:                 forward West (Port 4)
+else:
+    if dst.row > src.row: forward South (Port 3)
+    else:                 forward North (Port 1)
+```
+
+**Properties:**
+- **Deterministic**: Yes — the path is fully determined by source and destination coordinates.
+- **Deadlock-free**: Yes — XY routing on a 2D mesh is proven deadlock-free because packets never traverse a channel in the reverse dimension order (X before Y, never Y before X).
+- **Minimal**: Yes — each hop reduces the Manhattan distance to the destination.
+- **Not adaptive**: The path is fixed regardless of network congestion.
+
+---
+
+### Comparison Table
+
+| Topology | Algorithm | Deterministic | Adaptive | Minimal | Deadlock-Free |
+|----------|-----------|---------------|----------|---------|---------------|
+| `direct` | Direct | Yes | No | Yes | Yes |
+| `ring` | Minimal-distance | Yes | No | Yes | Yes |
+| `line` | Index-based | Yes | No | Yes | Yes |
+| `mesh` | XY (Dimension-Order) | Yes | No | Yes | Yes |
+
+### Notes
+
+- All routing algorithms in SimNoC are **static** — routing tables are computed once at network initialization and do not change during simulation.
+- Since all algorithms are minimal and deterministic, they are inherently **deadlock-free** for their respective topologies.
+- Future work could add **adaptive routing** (e.g., west-first, north-last, or turn-model based routing for meshes) and **fault-tolerant routing** (bypassing failed links/routers).
 
 ## Traffic Models
 

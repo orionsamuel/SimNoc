@@ -1,7 +1,7 @@
 {
 	"InstallScripts" : 
 	[
-		"/Users/orionamuel/Documents/Projetos/NoC/build/cmake_install.cmake"
+		"/Users/orionamuel/Documents/Projetos/SimNoC/build/cmake_install.cmake"
 	],
 	"Parallel" : false
 }

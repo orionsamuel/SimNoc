@@ -21,13 +21,14 @@ namespace fs = std::filesystem;
 // ----------------------------------------------------------------------
 static void write_report(const Config& cfg,
                          const std::vector<std::unique_ptr<Router>>& routers,
-                         const std::vector<std::unique_ptr<TrafficGenerator>>& gens) {
-    fs::create_directories("../Reports");
+                         const std::vector<std::unique_ptr<TrafficGenerator>>& gens,
+                         const fs::path& reports_dir) {
+    fs::create_directories(reports_dir);
 
     auto now = std::chrono::system_clock::now();
     auto time_t_now = std::chrono::system_clock::to_time_t(now);
     std::ostringstream fname;
-    fname << "../Reports/report_"
+    fname << reports_dir.string() << "/report_"
           << std::put_time(std::localtime(&time_t_now), "%Y%m%d_%H%M%S")
           << ".txt";
 
@@ -77,6 +78,7 @@ static void write_report(const Config& cfg,
     out << "  - Packets per router:    " << cfg.num_packets_per_router << "\n";
     out << "  - Send interval:         " << cfg.send_interval_cycles << " cycles\n";
     out << "  - Buffer (FIFO size):    " << cfg.buffer_size << "\n";
+    out << "  - Virtual channels:      " << (cfg.enable_virtual_channels ? "enabled (" + std::to_string(cfg.num_virtual_channels) + " VCs)" : "disabled") << "\n";
     out << "  - Clock period:          " << cfg.clock_period_ns << " ns\n";
     out << "\n";
     out << "Results:\n";
@@ -154,7 +156,8 @@ int sc_main(int argc, char* argv[]) {
         int total_ports = 1 + net_ports;  // port 0 = local
 
         auto r = std::unique_ptr<Router>(new Router(("router_" + std::to_string(i)).c_str(),
-                                                    i, cfg.num_routers, total_ports, cfg.buffer_size));
+                                                    i, cfg.num_routers, total_ports, cfg.buffer_size,
+                                                    cfg.enable_virtual_channels, cfg.num_virtual_channels));
         r->clk(clk);
         routers.push_back(std::move(r));
     }
@@ -402,6 +405,27 @@ int sc_main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
+    // Determine the project root directory based on the executable location.
+    // The executable is expected to be at <project_root>/build/SimNoC.
+    // ------------------------------------------------------------------
+    fs::path exe_path;
+    if (argc > 0 && argv[0] != nullptr) {
+        exe_path = fs::path(argv[0]);
+        if (exe_path.is_relative()) {
+            exe_path = fs::current_path() / exe_path;
+        }
+        try {
+            exe_path = fs::canonical(exe_path);
+        } catch (...) {
+            // If canonical fails, keep the resolved path as-is
+        }
+    }
+    // The executable lives in <project_root>/build/, so go up two levels
+    // to reach the project root, then append "Reports".
+    fs::path project_root = exe_path.parent_path().parent_path();
+    fs::path reports_dir = project_root / "Reports";
+
+    // ------------------------------------------------------------------
     // Run simulation for the configured time
     // ------------------------------------------------------------------
     sc_start(cfg.simulation_time);
@@ -409,7 +433,7 @@ int sc_main(int argc, char* argv[]) {
     // ------------------------------------------------------------------
     // Final report (written to file in Reports/)
     // ------------------------------------------------------------------
-    write_report(cfg, routers, gens);
+    write_report(cfg, routers, gens, reports_dir);
 
     return 0;
 }

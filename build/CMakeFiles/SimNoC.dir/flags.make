@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = 
 
-CXX_INCLUDES = -I/Users/orionamuel/Documents/Projetos/NoC/include -isystem /opt/homebrew/include
+CXX_INCLUDES = -I/Users/orionamuel/Documents/Projetos/SimNoC/include -isystem /opt/homebrew/include
 
 CXX_FLAGSarm64 = -O3 -DNDEBUG -std=gnu++17 -arch arm64
 

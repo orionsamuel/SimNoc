@@ -1,6 +1,6 @@
 CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o: \
-  /Users/orionamuel/Documents/Projetos/NoC/src/traffic_gen.cpp \
-  /Users/orionamuel/Documents/Projetos/NoC/include/traffic_gen.h \
+  /Users/orionamuel/Documents/Projetos/SimNoC/src/traffic_gen.cpp \
+  /Users/orionamuel/Documents/Projetos/SimNoC/include/traffic_gen.h \
   /opt/homebrew/include/systemc \
   /opt/homebrew/include/sysc/kernel/sc_cmnhdr.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/cassert \
@@ -998,4 +998,4 @@ CMakeFiles/SimNoC.dir/src/traffic_gen.cpp.o: \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/student_t_distribution.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/uniform_random_bit_generator.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__random/weibull_distribution.h \
-  /Users/orionamuel/Documents/Projetos/NoC/include/packet.h
+  /Users/orionamuel/Documents/Projetos/SimNoC/include/packet.h

@@ -1,6 +1,6 @@
 CMakeFiles/SimNoC.dir/src/router.cpp.o: \
-  /Users/orionamuel/Documents/Projetos/NoC/src/router.cpp \
-  /Users/orionamuel/Documents/Projetos/NoC/include/router.h \
+  /Users/orionamuel/Documents/Projetos/SimNoC/src/router.cpp \
+  /Users/orionamuel/Documents/Projetos/SimNoC/include/router.h \
   /opt/homebrew/include/systemc \
   /opt/homebrew/include/sysc/kernel/sc_cmnhdr.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/cassert \
@@ -946,4 +946,4 @@ CMakeFiles/SimNoC.dir/src/router.cpp.o: \
   /opt/homebrew/include/sysc/utils/sc_pvector.h \
   /opt/homebrew/include/sysc/utils/sc_string_view.h \
   /opt/homebrew/include/sysc/utils/sc_vector.h \
-  /Users/orionamuel/Documents/Projetos/NoC/include/packet.h
+  /Users/orionamuel/Documents/Projetos/SimNoC/include/packet.h

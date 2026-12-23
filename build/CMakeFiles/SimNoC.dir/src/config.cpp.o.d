@@ -1,6 +1,6 @@
 CMakeFiles/SimNoC.dir/src/config.cpp.o: \
-  /Users/orionamuel/Documents/Projetos/NoC/src/config.cpp \
-  /Users/orionamuel/Documents/Projetos/NoC/include/config.h \
+  /Users/orionamuel/Documents/Projetos/SimNoC/src/config.cpp \
+  /Users/orionamuel/Documents/Projetos/SimNoC/include/config.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/string \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/max.h \
   /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/comp.h \
