@@ -169,6 +169,11 @@ The simulator is driven entirely by a plain-text configuration file using
 | `router_delay_cycles` | int | Router delay in cycles (reserved for future use) | `1` |
 | `enable_virtual_channels` | bool | Enable virtual channels: `true` or `false` | `false` |
 | `num_virtual_channels` | int | Number of virtual channels per physical port (when enabled) | `1` |
+| `router_type` | string | Router communication type: `wired_only`, `wireless_only`, or `hybrid` | `hybrid` |
+| `wireless_enabled` | bool | Whether routers have wireless interface: `true` or `false` | `true` |
+| `wireless_ports` | int | Number of wireless ports per router | `1` |
+| `wireless_range` | float | Wireless communication range (in hops) | `3.0` |
+| `wireless_bandwidth` | float | Wireless link bandwidth factor | `1.0` |
 | `simulation_time_us` | float | Total simulation time in microseconds | `10000` |
 | `clock_period_ns` | float | Clock period in nanoseconds | `10` |
 
@@ -599,6 +604,81 @@ else:
 - All routing algorithms in SimNoC are **static** — routing tables are computed once at network initialization and do not change during simulation.
 - Since all algorithms are minimal and deterministic, they are inherently **deadlock-free** for their respective topologies.
 - Future work could add **adaptive routing** (e.g., west-first, north-last, or turn-model based routing for meshes) and **fault-tolerant routing** (bypassing failed links/routers).
+
+---
+
+## Router Types (Communication Type)
+
+SimNoC supports three types of routers, selected via the `router_type` key. Each type determines whether the router has a wired network interface, a wireless interface, or both:
+
+| Router Type | Wired Ports | Wireless Ports | Description |
+|-------------|-------------|----------------|-------------|
+| `wired_only` | Yes (based on topology) | No | Traditional wired-only router. Communicates exclusively via wired links (mesh, ring, line, direct). |
+| `wireless_only` | No | Yes | Wireless-only router. Communicates exclusively via the shared wireless medium. No wired network ports. |
+| `hybrid` | Yes (based on topology) | Yes | Hybrid router with both wired and wireless interfaces. Can route packets via wired links or wireless broadcast medium. |
+
+### How It Works
+
+- **`wired_only`**: The router has only wired output ports (1..N based on topology). Packets are forwarded exclusively through wired links. The wireless interface is disabled.
+- **`wireless_only`**: The router has no wired network ports. All communication goes through the shared wireless medium (`wireless_air`). Packets are broadcast to all other wireless routers.
+- **`hybrid`**: The router has both wired and wireless interfaces. It can route packets via wired links (using the topology's routing algorithm) or via wireless broadcast (for destinations beyond wired reach or for broadcast/multicast).
+
+### Wireless Medium
+
+All routers with wireless capability share a single broadcast medium (`wireless_air`). When a router transmits via wireless, the packet is placed in this shared FIFO and can be received by any other wireless-enabled router whose destination matches.
+
+### Configuration Examples
+
+**Wired Only (2 routers, direct topology):**
+```ini
+topology=direct
+num_routers=2
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+router_type=wired_only
+wireless_enabled=false
+wireless_ports=0
+simulation_time_us=5000
+clock_period_ns=10
+```
+
+**Wireless Only (4 routers, ring topology):**
+```ini
+topology=ring
+num_routers=4
+traffic_model=uniform_random
+num_packets_per_router=20
+send_interval_cycles=3
+buffer_size=4
+router_type=wireless_only
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+simulation_time_us=10000
+clock_period_ns=10
+```
+
+**Hybrid (4x4 mesh with wireless):**
+```ini
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+router_type=hybrid
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+simulation_time_us=30000
+clock_period_ns=10
+```
+
 
 ## Traffic Models
 

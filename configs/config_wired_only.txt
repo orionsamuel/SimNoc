@@ -1,0 +1,15 @@
+# SimNoC Configuration - Wired Only Routers (2 routers, direct topology)
+num_routers=2
+topology=direct
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+router_delay_cycles=1
+enable_virtual_channels=false
+num_virtual_channels=1
+router_type=wired_only
+wireless_enabled=false
+wireless_ports=0
+simulation_time_us=5000
+clock_period_ns=10

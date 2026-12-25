@@ -17,6 +17,11 @@ Config::Config()
     , router_delay_cycles(1)
     , enable_virtual_channels(false)
     , num_virtual_channels(1)
+    , router_type("hybrid")
+    , wireless_enabled(true)
+    , wireless_ports(1)
+    , wireless_range(3.0)
+    , wireless_bandwidth(1.0)
     , simulation_time(sc_core::sc_time(1000, sc_core::SC_US))
     , clock_period_ns(10.0)
 {
@@ -81,6 +86,16 @@ bool load_config(const std::string& filename, Config& cfg) {
             cfg.enable_virtual_channels = (val == "1" || val == "true" || val == "yes" || val == "on");
         } else if (key == "num_virtual_channels") {
             cfg.num_virtual_channels = std::stoi(val);
+        } else if (key == "router_type") {
+            cfg.router_type = val;
+        } else if (key == "wireless_enabled") {
+            cfg.wireless_enabled = (val == "1" || val == "true" || val == "yes" || val == "on");
+        } else if (key == "wireless_ports") {
+            cfg.wireless_ports = std::stoi(val);
+        } else if (key == "wireless_range") {
+            cfg.wireless_range = std::stod(val);
+        } else if (key == "wireless_bandwidth") {
+            cfg.wireless_bandwidth = std::stod(val);
         } else if (key == "simulation_time_us") {
             cfg.simulation_time = sc_core::sc_time(std::stod(val), sc_core::SC_US);
         } else if (key == "clock_period_ns") {
@@ -100,6 +115,25 @@ bool load_config(const std::string& filename, Config& cfg) {
     } else if (cfg.topology == "direct" && cfg.num_routers != 2) {
         std::cerr << "[ERROR] Topology 'direct' requires exactly 2 routers." << std::endl;
         return false;
+    }
+
+    // Validate router_type
+    if (cfg.router_type != "wired_only" && cfg.router_type != "wireless_only" && cfg.router_type != "hybrid") {
+        std::cerr << "[ERROR] Invalid router_type '" << cfg.router_type
+                  << "'. Must be: wired_only, wireless_only, or hybrid." << std::endl;
+        return false;
+    }
+
+    // Derive wireless_enabled from router_type
+    if (cfg.router_type == "wired_only") {
+        cfg.wireless_enabled = false;
+        cfg.wireless_ports = 0;
+    } else if (cfg.router_type == "wireless_only") {
+        cfg.wireless_enabled = true;
+        cfg.wireless_ports = cfg.wireless_ports > 0 ? cfg.wireless_ports : 1;
+    } else if (cfg.router_type == "hybrid") {
+        cfg.wireless_enabled = true;
+        cfg.wireless_ports = cfg.wireless_ports > 0 ? cfg.wireless_ports : 1;
     }
 
     return true;

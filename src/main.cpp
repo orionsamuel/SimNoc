@@ -45,12 +45,18 @@ static void write_report(const Config& cfg,
     long total_latency = 0;
     int min_latency = INT_MAX;
     int max_latency = 0;
+    long total_wireless_sent = 0;
+    long total_wireless_received = 0;
+    long total_wireless_dropped = 0;
 
     for (size_t i = 0; i < routers.size(); ++i) {
         total_received += routers[i]->get_packets_received();
         total_forwarded += routers[i]->get_packets_forwarded();
         total_dropped += routers[i]->get_packets_dropped();
         total_latency += routers[i]->get_total_latency();
+        total_wireless_sent += routers[i]->get_wireless_packets_sent();
+        total_wireless_received += routers[i]->get_wireless_packets_received();
+        total_wireless_dropped += routers[i]->get_wireless_packets_dropped();
 
         int mn = routers[i]->get_min_latency();
         int mx = routers[i]->get_max_latency();
@@ -79,6 +85,13 @@ static void write_report(const Config& cfg,
     out << "  - Send interval:         " << cfg.send_interval_cycles << " cycles\n";
     out << "  - Buffer (FIFO size):    " << cfg.buffer_size << "\n";
     out << "  - Virtual channels:      " << (cfg.enable_virtual_channels ? "enabled (" + std::to_string(cfg.num_virtual_channels) + " VCs)" : "disabled") << "\n";
+    out << "  - Router type:           " << cfg.router_type << "\n";
+    out << "  - Wireless enabled:      " << (cfg.wireless_enabled ? "yes" : "no") << "\n";
+    if (cfg.wireless_enabled) {
+        out << "  - Wireless ports:        " << cfg.wireless_ports << "\n";
+        out << "  - Wireless range:        " << cfg.wireless_range << "\n";
+        out << "  - Wireless bandwidth:    " << cfg.wireless_bandwidth << "\n";
+    }
     out << "  - Clock period:          " << cfg.clock_period_ns << " ns\n";
     out << "\n";
     out << "Results:\n";
@@ -91,9 +104,18 @@ static void write_report(const Config& cfg,
     out << "  - Average latency:       " << std::fixed << std::setprecision(2)
               << avg_latency << " ns\n";
     if (min_latency != INT_MAX) {
-        out << "  - Minimum latency:       " << min_latency << " ns\n";
+        out << "  - Minimum latency:       " << std::fixed << std::setprecision(2)
+              << min_latency << " ns\n";
     }
-    out << "  - Maximum latency:       " << max_latency << " ns\n";
+    out << "  - Maximum latency:       " << std::fixed << std::setprecision(2)
+              << max_latency << " ns\n";
+    if (cfg.wireless_enabled) {
+        out << "\n";
+        out << "Wireless Statistics:\n";
+        out << "  - Packets sent via wireless:     " << total_wireless_sent << "\n";
+        out << "  - Packets received via wireless: " << total_wireless_received << "\n";
+        out << "  - Packets dropped on wireless:   " << total_wireless_dropped << "\n";
+    }
     out << "========================================\n";
 
     out.close();
@@ -155,11 +177,55 @@ int sc_main(int argc, char* argv[]) {
         int net_ports = network_ports_for(i);
         int total_ports = 1 + net_ports;  // port 0 = local
 
+        bool has_wireless = cfg.wireless_enabled;
+        int wports = cfg.wireless_ports;
+
+        if (cfg.router_type == "wired_only") {
+            has_wireless = false;
+            wports = 0;
+        }
+
         auto r = std::unique_ptr<Router>(new Router(("router_" + std::to_string(i)).c_str(),
                                                     i, cfg.num_routers, total_ports, cfg.buffer_size,
-                                                    cfg.enable_virtual_channels, cfg.num_virtual_channels));
+                                                    cfg.enable_virtual_channels, cfg.num_virtual_channels,
+                                                    cfg.router_type,
+                                                    has_wireless,
+                                                    wports,
+                                                    cfg.wireless_range,
+                                                    cfg.wireless_bandwidth,
+                                                    cfg.clock_period_ns));
         r->clk(clk);
         routers.push_back(std::move(r));
+    }
+
+    // ------------------------------------------------------------------
+    // Create shared wireless medium (broadcast channel)
+    // All routers with wireless interface connect to this single FIFO
+    // ------------------------------------------------------------------
+    static std::unique_ptr<sc_fifo<Packet>> wireless_air;
+    if (cfg.wireless_enabled) {
+        wireless_air = std::make_unique<sc_fifo<Packet>>("wireless_air", cfg.buffer_size * 4);
+    }
+
+    // Connect wireless ports and configure wireless routes
+    for (int i = 0; i < cfg.num_routers; ++i) {
+        if (routers[i]->has_wireless) {
+            // Connect to shared wireless medium
+            routers[i]->wireless_out(*wireless_air);
+            routers[i]->wireless_in(*wireless_air);
+
+            // Configure wireless routes: any other router can be reached via wireless
+            // (port == num_ports means wireless output)
+            for (int d = 0; d < cfg.num_routers; ++d) {
+                if (d == i) continue;
+                if (routers[i]->is_wireless_destination(d)) {
+                    // Only set wireless route if no wired route exists yet
+                    if (routers[i]->next_hop_port[d] == -1) {
+                        routers[i]->set_route(d, cfg.num_routers); // port == num_ports = wireless
+                    }
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -366,6 +432,19 @@ int sc_main(int argc, char* argv[]) {
                     cfg.buffer_size));
                 routers[i]->out_ports[p](*dummy_out_fifos.back());
             }
+        }
+    }
+
+    // Bind wireless ports to shared medium or dummy FIFO
+    static std::unique_ptr<sc_fifo<Packet>> wireless_dummy;
+    if (!cfg.wireless_enabled) {
+        wireless_dummy = std::make_unique<sc_fifo<Packet>>("wireless_dummy", cfg.buffer_size);
+    }
+    for (int i = 0; i < cfg.num_routers; ++i) {
+        if (!routers[i]->has_wireless) {
+            // Router without wireless: bind wireless ports to dummy
+            routers[i]->wireless_out(*wireless_dummy);
+            routers[i]->wireless_in(*wireless_dummy);
         }
     }
 

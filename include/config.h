@@ -29,6 +29,13 @@ struct Config {
     bool enable_virtual_channels; ///< Whether to use virtual channels
     int num_virtual_channels;     ///< Number of virtual channels per physical port
 
+    // Router communication type settings
+    std::string router_type;      ///< Router type: wired_only, wireless_only, hybrid
+    bool wireless_enabled;        ///< Whether this router has wireless interface
+    int wireless_ports;           ///< Number of wireless ports per router (0 = none)
+    double wireless_range;        ///< Wireless communication range (in hops or distance units)
+    double wireless_bandwidth;    ///< Wireless link bandwidth (relative factor)
+
     // Simulation settings
     sc_core::sc_time simulation_time;  ///< Total simulation time
     double clock_period_ns;       ///< Clock period in nanoseconds
