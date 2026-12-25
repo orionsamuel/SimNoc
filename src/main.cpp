@@ -152,7 +152,6 @@ int sc_main(int argc, char* argv[]) {
     std::vector<std::unique_ptr<Router>> routers;
     routers.reserve(cfg.num_routers);
 
-    // Determine number of network ports per router (excluding local port 0)
     auto network_ports_for = [&](int id) -> int {
         if (cfg.topology == "direct") return 1;
         if (cfg.topology == "ring") return 2;
@@ -164,10 +163,10 @@ int sc_main(int argc, char* argv[]) {
             int row = id / cfg.mesh_cols;
             int col = id % cfg.mesh_cols;
             int np = 0;
-            if (row > 0) np++;       // North
-            if (col < cfg.mesh_cols - 1) np++;  // East
-            if (row < cfg.mesh_rows - 1) np++;  // South
-            if (col > 0) np++;       // West
+            if (row > 0) np++;
+            if (col < cfg.mesh_cols - 1) np++;
+            if (row < cfg.mesh_rows - 1) np++;
+            if (col > 0) np++;
             return np;
         }
         return 1;
@@ -175,7 +174,7 @@ int sc_main(int argc, char* argv[]) {
 
     for (int i = 0; i < cfg.num_routers; ++i) {
         int net_ports = network_ports_for(i);
-        int total_ports = 1 + net_ports;  // port 0 = local
+        int total_ports = 1 + net_ports;
 
         bool has_wireless = cfg.wireless_enabled;
         int wports = cfg.wireless_ports;
@@ -199,29 +198,37 @@ int sc_main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // Create shared wireless medium (broadcast channel)
-    // All routers with wireless interface connect to this single FIFO
+    // Create individual wireless TX FIFOs (one per router with wireless)
+    // SystemC sc_fifo allows only ONE writer per FIFO
     // ------------------------------------------------------------------
-    static std::unique_ptr<sc_fifo<Packet>> wireless_air;
-    if (cfg.wireless_enabled) {
-        wireless_air = std::make_unique<sc_fifo<Packet>>("wireless_air", cfg.buffer_size * 4);
-    }
+    std::vector<std::unique_ptr<sc_fifo<Packet>>> wireless_tx_fifos;
+    wireless_tx_fifos.reserve(cfg.num_routers);
 
-    // Connect wireless ports and configure wireless routes
     for (int i = 0; i < cfg.num_routers; ++i) {
         if (routers[i]->has_wireless) {
-            // Connect to shared wireless medium
-            routers[i]->wireless_out(*wireless_air);
-            routers[i]->wireless_in(*wireless_air);
+            wireless_tx_fifos.push_back(std::make_unique<sc_fifo<Packet>>(
+                ("wireless_tx_" + std::to_string(i)).c_str(), cfg.buffer_size * 4));
+            routers[i]->wireless_out(*wireless_tx_fifos.back());
+        } else {
+            wireless_tx_fifos.push_back(nullptr);
+        }
+    }
 
-            // Configure wireless routes: any other router can be reached via wireless
-            // (port == num_ports means wireless output)
+    // Connect wireless_in to TX FIFOs (simplified self-broadcast model)
+    for (int i = 0; i < cfg.num_routers; ++i) {
+        if (routers[i]->has_wireless && wireless_tx_fifos[i] != nullptr) {
+            routers[i]->wireless_in(*wireless_tx_fifos[i]);
+        }
+    }
+
+    // Configure wireless routes
+    for (int i = 0; i < cfg.num_routers; ++i) {
+        if (routers[i]->has_wireless) {
             for (int d = 0; d < cfg.num_routers; ++d) {
                 if (d == i) continue;
                 if (routers[i]->is_wireless_destination(d)) {
-                    // Only set wireless route if no wired route exists yet
                     if (routers[i]->next_hop_port[d] == -1) {
-                        routers[i]->set_route(d, cfg.num_routers); // port == num_ports = wireless
+                        routers[i]->set_route(d, cfg.num_routers);
                     }
                 }
             }
@@ -231,7 +238,6 @@ int sc_main(int argc, char* argv[]) {
     // ------------------------------------------------------------------
     // Configure routing tables and connect physical links (FIFOs)
     // ------------------------------------------------------------------
-
     static std::vector<std::unique_ptr<sc_fifo<Packet>>> all_links;
 
     if (cfg.topology == "direct") {
@@ -413,8 +419,7 @@ int sc_main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // Bind unused output ports to dummy FIFOs (sink).
-    // SystemC requires full binding of all ports before sc_start.
+    // Bind unused output ports to dummy FIFOs (sink)
     // ------------------------------------------------------------------
     static std::vector<std::unique_ptr<sc_fifo<Packet>>> dummy_out_fifos;
     for (int i = 0; i < cfg.num_routers; ++i) {
@@ -435,14 +440,13 @@ int sc_main(int argc, char* argv[]) {
         }
     }
 
-    // Bind wireless ports to shared medium or dummy FIFO
+    // Bind wireless ports without wireless to dummy FIFO
     static std::unique_ptr<sc_fifo<Packet>> wireless_dummy;
     if (!cfg.wireless_enabled) {
         wireless_dummy = std::make_unique<sc_fifo<Packet>>("wireless_dummy", cfg.buffer_size);
     }
     for (int i = 0; i < cfg.num_routers; ++i) {
         if (!routers[i]->has_wireless) {
-            // Router without wireless: bind wireless ports to dummy
             routers[i]->wireless_out(*wireless_dummy);
             routers[i]->wireless_in(*wireless_dummy);
         }
@@ -484,8 +488,7 @@ int sc_main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // Determine the project root directory based on the executable location.
-    // The executable is expected to be at <project_root>/build/SimNoC.
+    // Determine project root directory for Reports/
     // ------------------------------------------------------------------
     fs::path exe_path;
     if (argc > 0 && argv[0] != nullptr) {
@@ -496,21 +499,18 @@ int sc_main(int argc, char* argv[]) {
         try {
             exe_path = fs::canonical(exe_path);
         } catch (...) {
-            // If canonical fails, keep the resolved path as-is
         }
     }
-    // The executable lives in <project_root>/build/, so go up two levels
-    // to reach the project root, then append "Reports".
     fs::path project_root = exe_path.parent_path().parent_path();
     fs::path reports_dir = project_root / "Reports";
 
     // ------------------------------------------------------------------
-    // Run simulation for the configured time
+    // Run simulation
     // ------------------------------------------------------------------
     sc_start(cfg.simulation_time);
 
     // ------------------------------------------------------------------
-    // Final report (written to file in Reports/)
+    // Final report
     // ------------------------------------------------------------------
     write_report(cfg, routers, gens, reports_dir);
 
