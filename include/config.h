@@ -17,6 +17,7 @@ struct Config {
 
     // Traffic settings
     std::string traffic_model;    ///< Traffic model (see TrafficGenerator docs)
+    std::string traffic_graph_file; ///< Arquivo de grafo de comunicação customizado (formato: src,dst[,count])
     int num_packets_per_router;   ///< How many packets each router generates
     int send_interval_cycles;     ///< Minimum interval (cycles) between sends
 
@@ -35,6 +36,7 @@ struct Config {
     int wireless_ports;           ///< Number of wireless ports per router (0 = none)
     double wireless_range;        ///< Wireless communication range (in hops or distance units)
     double wireless_bandwidth;    ///< Wireless link bandwidth (relative factor)
+    bool use_wireless_routing;    ///< Use wireless routing even if wired routes exist
 
     // Simulation settings
     sc_core::sc_time simulation_time;  ///< Total simulation time

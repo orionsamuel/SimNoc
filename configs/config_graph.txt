@@ -1,0 +1,22 @@
+# SimNoC Configuration - Graph-based Traffic
+# Uses custom communication graph from graph_traffic.txt
+
+num_routers=16
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=graph
+traffic_graph_file=configs/graph_traffic.txt
+num_packets_per_router=5
+send_interval_cycles=2
+buffer_size=4
+router_delay_cycles=1
+enable_virtual_channels=false
+num_virtual_channels=1
+router_type=hybrid
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+simulation_time_us=20000
+clock_period_ns=10

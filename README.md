@@ -162,7 +162,8 @@ The simulator is driven entirely by a plain-text configuration file using
 | `mesh_cols` | int | Mesh columns (for mesh topology only) | `3` |
 | `num_routers` | int | Total number of routers (for direct/ring/line; derived for mesh) | `4` |
 | `traffic_model` | string | Traffic pattern model (see Traffic Models section) | `uniform_random` |
-| `num_packets_per_router` | int | How many packets each router generates | `20` |
+| `traffic_graph_file` | string | Path to custom communication graph file (format: `src,dst[,count]`). Only used when `traffic_model=graph`. | `configs/graph_traffic.txt` |
+| `num_packets_per_router` | int | How many packets each router generates. **Optional when using `graph` model** — if omitted or <=0, defaults to 1 and is used as the per-edge count when no count is specified in the graph file. | `20` |
 | `send_interval_cycles` | int | Minimum clock cycles between packet injections | `3` |
 | `buffer_size` | int | FIFO depth for links and router output queues | `4` |
 | `link_delay_cycles` | int | Link delay in cycles (reserved for future use) | `1` |
@@ -174,6 +175,7 @@ The simulator is driven entirely by a plain-text configuration file using
 | `wireless_ports` | int | Number of wireless ports per router | `1` |
 | `wireless_range` | float | Wireless communication range (in hops) | `3.0` |
 | `wireless_bandwidth` | float | Wireless link bandwidth factor | `1.0` |
+| `use_wireless_routing` | bool | Force routing via wireless even if wired routes exist | `false` |
 | `simulation_time_us` | float | Total simulation time in microseconds | `10000` |
 | `clock_period_ns` | float | Clock period in nanoseconds | `10` |
 
@@ -614,13 +616,13 @@ SimNoC supports three types of routers, selected via the `router_type` key. Each
 | Router Type | Wired Ports | Wireless Ports | Description |
 |-------------|-------------|----------------|-------------|
 | `wired_only` | Yes (based on topology) | No | Traditional wired-only router. Communicates exclusively via wired links (mesh, ring, line, direct). |
-| `wireless_only` | No | Yes | Wireless-only router. Communicates exclusively via the shared wireless medium. No wired network ports. |
+| `wireless_only` | No | Yes | Wireless-only router. Has no wired network ports; all communication goes through the wireless interface. In the current model, each wireless router uses its own wireless TX FIFO (`wireless_tx_<id>`) and its `wireless_in` is connected back to it (simplified self-broadcast loopback). |
 | `hybrid` | Yes (based on topology) | Yes | Hybrid router with both wired and wireless interfaces. Can route packets via wired links or wireless broadcast medium. |
 
 ### How It Works
 
 - **`wired_only`**: The router has only wired output ports (1..N based on topology). Packets are forwarded exclusively through wired links. The wireless interface is disabled.
-- **`wireless_only`**: The router has no wired network ports. All communication goes through the shared wireless medium (`wireless_air`). Packets are broadcast to all other wireless routers.
+- **`wireless_only`**: The router has no wired network ports. All communication goes through its individual wireless TX FIFO (`wireless_tx_<id>`). Packets are transmitted via this FIFO and received via a simplified loopback connection to the same router's `wireless_in` port (the current implementation uses per-router wireless FIFOs rather than a shared broadcast medium).
 - **`hybrid`**: The router has both wired and wireless interfaces. It can route packets via wired links (using the topology's routing algorithm) or via wireless broadcast (for destinations beyond wired reach or for broadcast/multicast).
 
 ### Wireless Medium
@@ -679,6 +681,131 @@ simulation_time_us=30000
 clock_period_ns=10
 ```
 
+### Hybrid with Wireless Routing Forced:
+```ini
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=uniform_random
+num_packets_per_router=10
+send_interval_cycles=2
+buffer_size=4
+router_type=hybrid
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+use_wireless_routing=true
+simulation_time_us=30000
+clock_period_ns=10
+```
+
+### Graph Communication Model
+
+SimNoC supports a **custom communication graph** traffic model, inspired by Noxim's
+table-based approach. When `traffic_model=graph`, the simulator reads a graph file
+specified by `traffic_graph_file` and generates packets according to the directed
+edges defined therein.
+
+#### Graph File Format
+
+Each non-comment line in the graph file follows:
+
+```
+src,dst[,count]
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `src` | int | Source router ID that generates the traffic |
+| `dst` | int | Destination router ID |
+| `count` | int | Number of packets to send (optional). If omitted, defaults to `num_packets_per_router` or 1 if that is also unset |
+
+Lines starting with `#` are comments.
+
+Example (`configs/graph_traffic.txt`):
+
+```ini
+# SimNoC - Graph-based Traffic Configuration
+# Format: src,dst[,count]
+# If count is omitted, defaults to num_packets_per_router
+# Comments start with '#'
+
+# Router 4 sends 10 packets to Router 7
+4,7,10
+# Router 8 sends 5 packets to Router 4
+8,4,5
+# Router 5 sends 50 packets to Router 3
+5,3,50
+# Router 7 sends 20 packets to Router 2
+7,2,20
+# Router 2 sends 15 packets to Router 9
+2,9,15
+# Router 9 sends 8 packets to Router 4
+9,4,8
+```
+
+#### How It Works
+
+- On each clock cycle (respecting `send_interval_cycles`), the TrafficGenerator checks
+  its outgoing graph edges and picks the next edge whose `sent < count`.
+- It generates a packet to that edge's destination and increments the edge's `sent`
+  counter.
+- When **all** edges for that source router are exhausted (every `sent == count`),
+  the generator stops producing packets for that source.
+- If the graph file specifies no edges for a given source, that router falls back to
+  `uniform_random` traffic until its `total_packets_per_router` limit is reached.
+
+#### Configuration Example (`configs/config_graph.txt`)
+
+```ini
+# SimNoC Configuration - Graph-based Traffic
+num_routers=16
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=graph
+traffic_graph_file=configs/graph_traffic.txt
+# num_packets_per_router is optional for graph model; used as default count per edge
+num_packets_per_router=5
+send_interval_cycles=2
+buffer_size=4
+router_type=hybrid
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+simulation_time_us=20000
+clock_period_ns=10
+```
+
+#### Execution
+
+```bash
+./build/SimNoC configs/config_graph.txt
+```
+
+---
+
+## Wireless Routing (`use_wireless_routing`)
+
+By default (`use_wireless_routing=false`), SimNoC configures wired routes first (using the topology's routing algorithm—e.g., XY for a mesh) and only adds wireless routes for destinations that lack a defined wired path. This means that in complete topologies like a mesh, every destination already has a wired route; consequently, **no packets are sent via the wireless medium**.
+
+To force the use of wireless routing, set `use_wireless_routing=true`. In this case, the simulator overrides the wired routes and sends packets via the wireless medium to all possible destinations.
+
+#### PWhy didn't packets travel via wireless before?
+
+In the default behavior:
+1. The simulator first configures all wired routes (e.g., XY routing in a mesh covers all destinations).
+2. It then attempts to add wireless routes only for destinations that lack a defined route (`next_hop_port[d] == -1`).
+3. Since all destinations already have a wired route, no packets are sent via the wireless medium.
+
+With `use_wireless_routing=true`:
+1. All routes (both wired and wireless) are configured.
+2. The router selects an output port based on the routing table, which now points to the wireless interface.
+3. Packets are transmitted via the shared wireless medium.
+
+---
 
 ## Traffic Models
 
@@ -696,6 +823,7 @@ TrafficGenerator selects the destination for each packet it creates.
 | `butterfly` | Butterfly | `source XOR highest_bit(num_routers-1)` |
 | `local` | Local traffic | Neighbor (source ± 1), wrapping around |
 | `hotspot` | Hot spot | Sends to hotspot node with probability P; otherwise uniform |
+| `graph` | Custom communication graph | Destination defined by edges in `traffic_graph_file` |
 | `table_based` | Table-based (reserved) | Falls back to uniform_random |
 | `hardcoded` | Hardcoded (reserved) | Falls back to uniform_random |
 

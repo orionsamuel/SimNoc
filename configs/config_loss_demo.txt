@@ -14,5 +14,6 @@ wireless_enabled=true
 wireless_ports=1
 wireless_range=3.0
 wireless_bandwidth=1.0
+use_wireless_routing=true
 simulation_time_us=3000
 clock_period_ns=10

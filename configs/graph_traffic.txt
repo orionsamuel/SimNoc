@@ -1,0 +1,17 @@
+# SimNoC - Graph-based Traffic Configuration
+# Format: src,dst[,count]
+# If count is omitted, defaults to num_packets_per_router
+# Comments start with '#'
+
+# Router 4 sends 10 packets to Router 7
+4,7,10
+# Router 8 sends 5 packets to Router 4
+8,4,5
+# Router 5 sends 50 packets to Router 3
+5,3,50
+# Router 7 sends 20 packets to Router 2
+7,2,20
+# Router 2 sends 15 packets to Router 9
+2,9,15
+# Router 9 sends 8 packets to Router 4
+9,4,8

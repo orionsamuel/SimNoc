@@ -10,6 +10,7 @@ Config::Config()
     , mesh_cols(0)
     , num_routers(2)
     , traffic_model("uniform_random")
+    , traffic_graph_file("")    ///< Arquivo de grafo de comunicação customizado
     , num_packets_per_router(10)
     , send_interval_cycles(2)
     , buffer_size(4)
@@ -22,6 +23,7 @@ Config::Config()
     , wireless_ports(1)
     , wireless_range(3.0)
     , wireless_bandwidth(1.0)
+    , use_wireless_routing(false)
     , simulation_time(sc_core::sc_time(1000, sc_core::SC_US))
     , clock_period_ns(10.0)
 {
@@ -72,6 +74,8 @@ bool load_config(const std::string& filename, Config& cfg) {
             cfg.num_routers = std::stoi(val);
         } else if (key == "traffic_model") {
             cfg.traffic_model = val;
+        } else if (key == "traffic_graph_file") {
+            cfg.traffic_graph_file = val;
         } else if (key == "num_packets_per_router") {
             cfg.num_packets_per_router = std::stoi(val);
         } else if (key == "send_interval_cycles") {
@@ -96,6 +100,8 @@ bool load_config(const std::string& filename, Config& cfg) {
             cfg.wireless_range = std::stod(val);
         } else if (key == "wireless_bandwidth") {
             cfg.wireless_bandwidth = std::stod(val);
+        } else if (key == "use_wireless_routing") {
+            cfg.use_wireless_routing = (val == "1" || val == "true" || val == "yes" || val == "on");
         } else if (key == "simulation_time_us") {
             cfg.simulation_time = sc_core::sc_time(std::stod(val), sc_core::SC_US);
         } else if (key == "clock_period_ns") {
@@ -134,6 +140,21 @@ bool load_config(const std::string& filename, Config& cfg) {
     } else if (cfg.router_type == "hybrid") {
         cfg.wireless_enabled = true;
         cfg.wireless_ports = cfg.wireless_ports > 0 ? cfg.wireless_ports : 1;
+    }
+
+    // Validate num_packets_per_router: required unless traffic_model is graph
+    // AND graph file has explicit counts for all sources
+    if (cfg.traffic_model != "graph") {
+        if (cfg.num_packets_per_router <= 0) {
+            std::cerr << "[ERROR] num_packets_per_router must be > 0 for traffic_model='"
+                      << cfg.traffic_model << "'.\n";
+            return false;
+        }
+    }
+    // For graph model, num_packets_per_router is optional (used as default count
+    // when graph edges don't specify count). If not set, default to 1.
+    if (cfg.num_packets_per_router <= 0) {
+        cfg.num_packets_per_router = 1;
     }
 
     return true;

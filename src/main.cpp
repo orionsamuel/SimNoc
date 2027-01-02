@@ -227,7 +227,9 @@ int sc_main(int argc, char* argv[]) {
             for (int d = 0; d < cfg.num_routers; ++d) {
                 if (d == i) continue;
                 if (routers[i]->is_wireless_destination(d)) {
-                    if (routers[i]->next_hop_port[d] == -1) {
+                    // If use_wireless_routing is true, override any wired route
+                    // Otherwise, only set wireless route if no wired route exists
+                    if (cfg.use_wireless_routing || routers[i]->next_hop_port[d] == -1) {
                         routers[i]->set_route(d, cfg.num_routers);
                     }
                 }
@@ -479,7 +481,8 @@ int sc_main(int argc, char* argv[]) {
                                                     cfg.send_interval_cycles,
                                                     cfg.traffic_model,
                                                     hotspot,
-                                                    hotspot_prob));
+                                                    hotspot_prob,
+                                                    cfg.traffic_graph_file));
         gen->clk(clk);
         gen->out(*injection_fifos[i]);
         routers[i]->in_ports[0](*injection_fifos[i]);

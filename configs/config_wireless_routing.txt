@@ -1,0 +1,21 @@
+# SimNoC Configuration - Wireless Routing Enabled
+# Topologia mesh 4x4 com roteamento via wireless ativo
+
+topology=mesh
+mesh_rows=4
+mesh_cols=4
+traffic_model=uniform_random
+num_packets_per_router=20
+send_interval_cycles=2
+buffer_size=4
+router_delay_cycles=1
+enable_virtual_channels=false
+num_virtual_channels=1
+router_type=hybrid
+wireless_enabled=true
+wireless_ports=1
+wireless_range=3.0
+wireless_bandwidth=1.0
+use_wireless_routing=true
+simulation_time_us=20000
+clock_period_ns=10

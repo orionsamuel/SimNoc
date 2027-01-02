@@ -1,0 +1,33 @@
+========================================
+         FINAL NoC SIMULATION REPORT    
+========================================
+Configuration used:
+  - Routers:               16
+  - Topology:              mesh
+  - Traffic model:         uniform_random
+  - Packets per router:    20
+  - Send interval:         2 cycles
+  - Buffer (FIFO size):    4
+  - Virtual channels:      disabled
+  - Router type:           hybrid
+  - Wireless enabled:      yes
+  - Wireless ports:        1
+  - Wireless range:        3
+  - Wireless bandwidth:    1
+  - Clock period:          10 ns
+
+Results:
+  - Packets sent:          320
+  - Packets received:      320
+  - Packets forwarded:     888
+  - Packets lost:          0
+  - Packet loss percentage: 0.00 %
+  - Average latency:       50.97 ns
+  - Minimum latency:       30 ns
+  - Maximum latency:       100 ns
+
+Wireless Statistics:
+  - Packets sent via wireless:     0
+  - Packets received via wireless: 0
+  - Packets dropped on wireless:   0
+========================================
